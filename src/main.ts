@@ -17,28 +17,34 @@ import {
   type ThemeId,
 } from './data/themes';
 import {
-  drawBeachPatch,
-  drawCabin,
+  createBeachPatchReveal,
+  createCabinReveal,
+  createHeartPatchReveal,
+  createHeroTitleReveal,
+  createPersonReveal,
+  createQuiltSquareReveal,
+  createReindeerReveal,
+  createSnowmanReveal,
+  createTwentyFiveReveal,
+  createValleyVistaReveal,
+  createWorldTreeReveal,
   drawGiftIcon,
-  drawGlobalValleyVista,
-  drawHeartPatch,
-  drawHeroTitle,
   drawKnittedMoon,
   drawOrnamentSprite,
-  drawPersonSprite,
-  drawQuiltSquare,
-  drawReindeer,
   drawSantaSleigh,
-  drawSnowman,
-  drawTwentyFive,
-  drawWorldTree,
 } from './engine/artworks';
-import { generateKnitTextures } from './engine/knit';
 import {
+  generateKnitTextures,
+  revokeKnitTextures,
+  type BakedReveal,
+  type KnitTextures,
+} from './engine/knit';
+import {
+  ScrollStitchEngine,
   createSewingNeedle,
-  renderNeedleProgress,
   startSnowEngine,
-  type NeedleJob,
+  type ScrollActConfig,
+  type SewingNeedle,
 } from './engine/scrollAndFX';
 
 const reducedMotion =
@@ -47,8 +53,17 @@ const reducedMotion =
     : false;
 const RTL_LANGS = new Set(['he', 'ar', 'fa']);
 
-function applyThemeTextures(theme: KnitTheme): string[] {
-  const tex = generateKnitTextures(theme);
+function scheduleIdle(cb: () => void): void {
+  const ric = (window as unknown as { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number })
+    .requestIdleCallback;
+  if (typeof ric === 'function') {
+    ric(cb, { timeout: 500 });
+  } else {
+    window.setTimeout(cb, 32);
+  }
+}
+
+function applyThemeCssColors(theme: KnitTheme): void {
   const root = document.documentElement.style;
   document.documentElement.dataset.theme = theme.id;
 
@@ -66,6 +81,12 @@ function applyThemeTextures(theme: KnitTheme): string[] {
   root.setProperty('--scrollbar-thumb', theme.scrollThumb);
   root.setProperty('--scrollbar-track', theme.scrollTrack);
 
+  const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.content = theme.cardPrimary;
+}
+
+function applyTextureUrls(tex: KnitTextures): void {
+  const root = document.documentElement.style;
   root.setProperty('--tex-page', `url("${tex.pageUrl}")`);
   root.setProperty('--tex-cream', `url("${tex.creamUrl}")`);
   root.setProperty('--tex-blue', `url("${tex.blueUrl}")`);
@@ -73,11 +94,6 @@ function applyThemeTextures(theme: KnitTheme): string[] {
   root.setProperty('--tex-night', `url("${tex.nightUrl}")`);
   root.setProperty('--tex-band', `url("${tex.bandUrl}")`);
   root.setProperty('--tex-scroll', `url("${tex.scrollTrackUrl}")`);
-
-  const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.content = theme.cardPrimary;
-
-  return tex.bulbUrls;
 }
 
 export function populateWordSpans(el: HTMLElement, text: string, isReduced = reducedMotion): void {
@@ -150,14 +166,14 @@ function mountStringLights(bulbUrls: string[]): void {
   }
 }
 
-function mountQuilt(): Array<{ canvas: HTMLCanvasElement; item: (typeof QUILT_ITEMS)[number] }> {
+function mountQuilt(): BakedReveal[] {
   const grid = document.getElementById('quilt-grid');
   const originEl = document.getElementById('label-origin');
   const titleEl = document.getElementById('label-title');
   const descEl = document.getElementById('label-desc');
   if (!grid || !originEl || !titleEl || !descEl) return [];
 
-  const entries: Array<{ canvas: HTMLCanvasElement; item: (typeof QUILT_ITEMS)[number] }> = [];
+  const reveals: BakedReveal[] = [];
   const buttons: HTMLButtonElement[] = [];
 
   const select = (idx: number) => {
@@ -182,18 +198,18 @@ function mountQuilt(): Array<{ canvas: HTMLCanvasElement; item: (typeof QUILT_IT
     btn.addEventListener('click', () => select(idx));
     grid.appendChild(btn);
     buttons.push(btn);
-    entries.push({ canvas, item });
+    reveals.push(createQuiltSquareReveal(canvas, item));
   });
 
   select(0);
-  return entries;
+  return reveals;
 }
 
-function mountPeople(): Array<{ canvas: HTMLCanvasElement; person: (typeof PEOPLE_ITEMS)[number] }> {
+function mountPeople(): BakedReveal[] {
   const list = document.getElementById('people-grid');
   if (!list) return [];
 
-  const entries: Array<{ canvas: HTMLCanvasElement; person: (typeof PEOPLE_ITEMS)[number] }> = [];
+  const reveals: BakedReveal[] = [];
   PEOPLE_ITEMS.forEach((person, idx) => {
     const li = document.createElement('li');
     li.className = 'person-item';
@@ -208,25 +224,33 @@ function mountPeople(): Array<{ canvas: HTMLCanvasElement; person: (typeof PEOPL
 
     li.append(canvas, label);
     list.appendChild(li);
-    entries.push({ canvas, person });
+    reveals.push(createPersonReveal(canvas, person));
   });
 
-  return entries;
+  return reveals;
 }
 
-function mountOrnaments(): void {
+interface OrnamentEntry {
+  btn: HTMLButtonElement;
+  canvas: HTMLCanvasElement;
+  item: (typeof ORNAMENT_ITEMS)[number];
+  yRatio: number;
+  painted: boolean;
+}
+
+function mountOrnaments(): OrnamentEntry[] {
   const layer = document.getElementById('ornament-layer');
   const cultureEl = document.getElementById('say-culture');
   const greetingEl = document.getElementById('say-greeting');
   const nameEl = document.getElementById('say-name');
   const descEl = document.getElementById('say-desc');
-  if (!layer || !cultureEl || !greetingEl || !nameEl || !descEl) return;
+  if (!layer || !cultureEl || !greetingEl || !nameEl || !descEl) return [];
 
-  const buttons: HTMLButtonElement[] = [];
+  const entries: OrnamentEntry[] = [];
 
   const select = (idx: number) => {
     const item = ORNAMENT_ITEMS[idx];
-    buttons.forEach((b, bi) => b.setAttribute('aria-pressed', String(bi === idx)));
+    entries.forEach((e, bi) => e.btn.setAttribute('aria-pressed', String(bi === idx)));
     cultureEl.textContent = item.culture;
     greetingEl.textContent = item.greeting;
     greetingEl.setAttribute('lang', item.lang);
@@ -238,7 +262,7 @@ function mountOrnaments(): void {
   ORNAMENT_ITEMS.forEach((item, idx) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'ornament-btn';
+    btn.className = reducedMotion ? 'ornament-btn on' : 'ornament-btn';
     btn.style.left = `${item.x}%`;
     btn.style.top = `${item.y}%`;
     btn.style.setProperty('--i', String(idx));
@@ -247,15 +271,15 @@ function mountOrnaments(): void {
 
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
-    drawOrnamentSprite(canvas, item);
     btn.appendChild(canvas);
 
     btn.addEventListener('click', () => select(idx));
     layer.appendChild(btn);
-    buttons.push(btn);
+    entries.push({ btn, canvas, item, yRatio: item.y / 100, painted: false });
   });
 
   select(0);
+  return entries;
 }
 
 function setupPersonalizeDialog(
@@ -279,7 +303,6 @@ function setupPersonalizeDialog(
 
   if (!dialog || !openBtn || !closeBtn || !form || !copyBtn || !statusEl) return;
 
-  // Mount the 3 knitwear theme swatch buttons
   const themeButtons: Array<{ id: ThemeId; btn: HTMLButtonElement }> = [];
   if (themePicker) {
     THEME_LIST.forEach((t) => {
@@ -398,12 +421,31 @@ function setupPersonalizeDialog(
 function init(): void {
   let activeThemeId: ThemeId = readThemeFromUrl();
   let activeTheme: KnitTheme = THEMES[activeThemeId];
+  let currentTextures: KnitTextures | null = null;
   let heroProgress = reducedMotion ? 1 : 0;
 
-  const bulbUrls = applyThemeTextures(activeTheme);
+  // Apply instant CSS colors immediately before async blob textures finish (~5ms)
+  applyThemeCssColors(activeTheme);
   const copy = readCopyFromUrl();
   applyCopy(copy);
-  mountStringLights(bulbUrls);
+
+  let themeGen = 0;
+  const loadThemeTextures = async (theme: KnitTheme, updateLights: boolean) => {
+    const gen = ++themeGen;
+    const nextTex = await generateKnitTextures(theme);
+    if (gen !== themeGen) {
+      revokeKnitTextures(nextTex);
+      return;
+    }
+    const prev = currentTextures;
+    currentTextures = nextTex;
+    applyTextureUrls(nextTex);
+    if (updateLights || !document.getElementById('string-lights')?.hasChildNodes()) {
+      mountStringLights(nextTex.bulbUrls);
+    }
+    revokeKnitTextures(prev);
+  };
+  void loadThemeTextures(activeTheme, true);
 
   // Canvas references
   const heroTitleCanvas = document.getElementById('hero-title') as HTMLCanvasElement;
@@ -419,58 +461,275 @@ function init(): void {
   const twentyFiveCanvas = document.getElementById('finale-25') as HTMLCanvasElement;
   const giftCanvas = document.getElementById('finale-gift') as HTMLCanvasElement;
 
-  const quiltEntries = mountQuilt();
-  const peopleEntries = mountPeople();
-  mountOrnaments();
+  // Hero artworks baked immediately for instant first paint
+  const heroTitleReveal = createHeroTitleReveal(heroTitleCanvas, () => activeTheme);
+  const reindeerReveal = createReindeerReveal(heroReindeerCanvas);
+  const vistaReveal = createValleyVistaReveal(heroVistaCanvas);
 
-  // Static night/finale emblems
-  drawKnittedMoon(moonCanvas);
-  drawSantaSleigh(sleighCanvas);
-  drawGiftIcon(giftCanvas);
+  // Below-the-fold artworks wrapped in lazy bake-once BakedReveal controllers
+  const beachReveal = createBeachPatchReveal(beachCanvas);
+  const heartReveal = createHeartPatchReveal(heartCanvas);
+  const quiltReveals = mountQuilt();
+  const peopleReveals = mountPeople();
+  const ornamentEntries = mountOrnaments();
+  const treeReveal = createWorldTreeReveal(treeCanvas);
+  const cabinReveal = createCabinReveal(cabinCanvas);
+  const snowmanReveal = createSnowmanReveal(snowmanCanvas);
+  const twentyFiveReveal = createTwentyFiveReveal(twentyFiveCanvas);
 
-  // Create SVG sewing needles for each `.needle-anchor`
-  const needles: Record<string, SVGSVGElement> = {};
+  // Lazy painter helper for static emblems and offscreen pre-baking
+  let nightStaticPainted = false;
+  const paintNightStatic = () => {
+    if (nightStaticPainted) return;
+    nightStaticPainted = true;
+    drawKnittedMoon(moonCanvas);
+    drawSantaSleigh(sleighCanvas);
+    for (const entry of ornamentEntries) {
+      if (!entry.painted) {
+        entry.painted = true;
+        drawOrnamentSprite(entry.canvas, entry.item);
+      }
+    }
+  };
+
+  let finaleStaticPainted = false;
+  const paintFinaleStatic = () => {
+    if (finaleStaticPainted) return;
+    finaleStaticPainted = true;
+    drawGiftIcon(giftCanvas);
+  };
+
+  // Pre-bake below-the-fold acts lazily when approaching viewport or idle
+  const warmTasks: Array<{ el: Element; run: () => void; done?: boolean }> = [
+    { el: beachCanvas, run: () => beachReveal.ensureBaked() },
+    { el: heartCanvas, run: () => heartReveal.ensureBaked() },
+    {
+      el: document.querySelector('.act-quilt')!,
+      run: () => quiltReveals.forEach((r) => r.ensureBaked()),
+    },
+    {
+      el: document.querySelector('.act-people')!,
+      run: () => peopleReveals.forEach((r) => r.ensureBaked()),
+    },
+    {
+      el: document.querySelector('.act-world')!,
+      run: () => {
+        treeReveal.ensureBaked();
+        paintNightStatic();
+      },
+    },
+    {
+      el: document.querySelector('.act-finale')!,
+      run: () => {
+        cabinReveal.ensureBaked();
+        snowmanReveal.ensureBaked();
+        twentyFiveReveal.ensureBaked();
+        paintFinaleStatic();
+      },
+    },
+  ];
+
+  if (reducedMotion || !('IntersectionObserver' in window)) {
+    warmTasks.forEach((t) => {
+      t.done = true;
+      t.run();
+    });
+  } else {
+    const warmObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const task = warmTasks.find((t) => t.el === entry.target && !t.done);
+          if (task) {
+            task.done = true;
+            warmObserver.unobserve(entry.target);
+            scheduleIdle(task.run);
+          }
+        }
+      },
+      { rootMargin: '1400px 0px' }
+    );
+    warmTasks.forEach((t) => t.el && warmObserver.observe(t.el));
+  }
+
+  // Hero smooth intro animation using baked offscreen layers (< 0.5ms/frame)
+  const drainWarmQueue = () => {
+    const next = warmTasks.find((t) => !t.done);
+    if (!next) return;
+    next.done = true;
+    scheduleIdle(() => {
+      next.run();
+      drainWarmQueue();
+    });
+  };
+
+  if (reducedMotion) {
+    heroProgress = 1;
+    heroTitleReveal.set(1);
+    reindeerReveal.set(1);
+    vistaReveal.set(1);
+  } else {
+    const start = performance.now();
+    const duration = 1200;
+    const animateHero = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      heroProgress = 1 - Math.pow(1 - t, 3);
+      heroTitleReveal.set(heroProgress);
+      reindeerReveal.set(Math.min(1, heroProgress * 1.18));
+      vistaReveal.set(Math.min(1, Math.max(0, (heroProgress - 0.08) / 0.92)));
+      if (t < 1) {
+        requestAnimationFrame(animateHero);
+      } else {
+        drainWarmQueue();
+      }
+    };
+    requestAnimationFrame(animateHero);
+  }
+
+  // Create plunging SVG sewing needles for each `.needle-anchor`
+  const needles: Record<string, SewingNeedle> = {};
   document.querySelectorAll<HTMLElement>('.needle-anchor').forEach((anchor) => {
     const key = anchor.dataset.needle;
     if (key) needles[key] = createSewingNeedle(anchor);
   });
 
-  const sewnJobs: Record<string, NeedleJob> = {};
+  const sewnCanvases: Record<string, HTMLCanvasElement> = {};
   document.querySelectorAll<HTMLCanvasElement>('canvas.sewn').forEach((canvas) => {
     const key = canvas.dataset.sewn;
-    if (key) {
-      sewnJobs[key] = {
-        canvas,
-        needle: needles[key],
-        mode: key === 'people' ? 'people' : 'rect',
-      };
-    }
+    if (key) sewnCanvases[key] = canvas;
   });
 
-  // Hero progressive stitch-in animation on page load
-  if (reducedMotion) {
-    heroProgress = 1;
-    drawHeroTitle(heroTitleCanvas, 1, activeTheme);
-    drawReindeer(heroReindeerCanvas, 1);
-    drawGlobalValleyVista(heroVistaCanvas, 1);
-  } else {
-    const start = performance.now();
-    const duration = 1400;
-    const animateHero = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      heroProgress = 1 - Math.pow(1 - t, 3);
-      drawHeroTitle(heroTitleCanvas, heroProgress, activeTheme);
-      drawReindeer(heroReindeerCanvas, Math.min(1, heroProgress * 1.15));
-      drawGlobalValleyVista(heroVistaCanvas, Math.min(1, Math.max(0, (heroProgress - 0.1) / 0.9)));
-      if (t < 1) requestAnimationFrame(animateHero);
-    };
-    requestAnimationFrame(animateHero);
+  const actEl = (name: string) => document.querySelector<HTMLElement>(`.act[data-act="${name}"]`);
+  const actConfigs: ScrollActConfig[] = [];
+
+  const m1 = actEl('moment1');
+  if (m1) {
+    actConfigs.push({
+      name: 'moment1',
+      el: m1,
+      stage: m1.querySelector<HTMLElement>('.sticky-stage'),
+      routes: [
+        ...(sewnCanvases.moment1 ? [{ canvas: sewnCanvases.moment1, needle: needles.moment1, mode: 'rect' as const }] : []),
+        ...(sewnCanvases.patch1 ? [{ canvas: sewnCanvases.patch1, mode: 'rect' as const, speed: 1.15 }] : []),
+      ],
+      onProgress: (p) => {
+        beachReveal.set(Math.max(0.18, Math.min(1, p * 1.35)));
+      },
+    });
   }
 
-  // Ambient Snow & Dust Engine + escalating "Let it snow" cycle with reset
+  const m2 = actEl('moment2');
+  if (m2) {
+    actConfigs.push({
+      name: 'moment2',
+      el: m2,
+      stage: m2.querySelector<HTMLElement>('.sticky-stage'),
+      routes: [
+        ...(sewnCanvases.moment2 ? [{ canvas: sewnCanvases.moment2, needle: needles.moment2, mode: 'rect' as const }] : []),
+        ...(sewnCanvases.patch2 ? [{ canvas: sewnCanvases.patch2, mode: 'rect' as const, speed: 1.15 }] : []),
+      ],
+      onProgress: (p) => {
+        heartReveal.set(Math.max(0.18, Math.min(1, p * 1.35)));
+      },
+    });
+  }
+
+  const qEl = actEl('quilt');
+  if (qEl) {
+    actConfigs.push({
+      name: 'quilt',
+      el: qEl,
+      stage: qEl.querySelector<HTMLElement>('.sticky-stage'),
+      routes: sewnCanvases.quilt
+        ? [{ canvas: sewnCanvases.quilt, needle: needles.quilt, mode: 'rect' }]
+        : [],
+      onProgress: (p) => {
+        for (let i = 0; i < quiltReveals.length; i++) {
+          const tileP = reducedMotion ? 1 : Math.max(0.16, Math.min(1, (p * 1.45 - i * 0.045) * 1.9));
+          quiltReveals[i].set(tileP);
+        }
+      },
+    });
+  }
+
+  const pEl = actEl('people');
+  if (pEl) {
+    actConfigs.push({
+      name: 'people',
+      el: pEl,
+      stage: pEl.querySelector<HTMLElement>('.sticky-stage'),
+      routes: sewnCanvases.people
+        ? [{ canvas: sewnCanvases.people, needle: needles.people, mode: 'people' }]
+        : [],
+      onProgress: (p) => {
+        for (let i = 0; i < peopleReveals.length; i++) {
+          const personP = reducedMotion ? 1 : Math.max(0.16, Math.min(1, (p * 1.5 - i * 0.04) * 2.0));
+          peopleReveals[i].set(personP);
+        }
+      },
+    });
+  }
+
+  const wEl = actEl('world');
+  if (wEl) {
+    actConfigs.push({
+      name: 'world',
+      el: wEl,
+      stage: wEl.querySelector<HTMLElement>('.sticky-stage'),
+      routes: [],
+      onProgress: (p) => {
+        const treeP = reducedMotion ? 1 : Math.max(0.12, Math.min(1, p * 1.5));
+        if (treeP > 0 && !nightStaticPainted) paintNightStatic();
+        treeReveal.set(treeP);
+        for (const entry of ornamentEntries) {
+          const show = reducedMotion || treeP >= entry.yRatio + 0.02;
+          entry.btn.classList.toggle('on', show);
+        }
+      },
+    });
+  }
+
+  const fEl = actEl('finale');
+  if (fEl) {
+    actConfigs.push({
+      name: 'finale',
+      el: fEl,
+      stage: fEl.querySelector<HTMLElement>('.sticky-stage'),
+      noExitFade: true,
+      routes: sewnCanvases.finale
+        ? [{ canvas: sewnCanvases.finale, needle: needles.finale, mode: 'rect' }]
+        : [],
+      onProgress: (p) => {
+        if (p > 0 && !finaleStaticPainted) paintFinaleStatic();
+        const fp = Math.max(0.18, Math.min(1, p * 1.45));
+        cabinReveal.set(fp);
+        snowmanReveal.set(fp);
+        twentyFiveReveal.set(fp);
+      },
+    });
+  }
+
+  new ScrollStitchEngine(actConfigs, reducedMotion);
+
+  // Pause off-screen CSS keyframe animations so GPU stays idle outside the viewport
+  if (!reducedMotion && 'IntersectionObserver' in window) {
+    const animTargets = document.querySelectorAll<HTMLElement>(
+      '.hero, .act-people, .night, .act-finale'
+    );
+    const animObs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          entry.target.classList.toggle('anim-paused', !entry.isIntersecting);
+        }
+      },
+      { rootMargin: '120px 0px' }
+    );
+    animTargets.forEach((el) => animObs.observe(el));
+  }
+
+  // Single-canvas sprite-cached snow & gold dust engine
   const snowCanvas = document.getElementById('snow') as HTMLCanvasElement;
-  const dustCanvas = document.getElementById('dust') as HTMLCanvasElement;
-  const snow = startSnowEngine(snowCanvas, dustCanvas, reducedMotion, () => activeTheme.isDarkPage);
+  const snow = startSnowEngine(snowCanvas, reducedMotion, () => activeTheme.isDarkPage);
 
   const moreBtn = document.getElementById('more');
   let snowLevel = 0;
@@ -491,13 +750,14 @@ function init(): void {
     if (moreBtn) moreBtn.textContent = snowLabels[snowLevel];
   });
 
-  // Full re-knit theme switcher
+  // Full re-knit theme switcher (revokes old blob URLs & re-bakes hero title)
   const selectTheme = (nextId: ThemeId) => {
     if (nextId === activeThemeId) return;
     activeThemeId = nextId;
     activeTheme = THEMES[nextId];
-    applyThemeTextures(activeTheme);
-    drawHeroTitle(heroTitleCanvas, Math.max(heroProgress, 1), activeTheme);
+    applyThemeCssColors(activeTheme);
+    void loadThemeTextures(activeTheme, false);
+    heroTitleReveal.retheme();
   };
 
   setupPersonalizeDialog(copy, () => activeThemeId, selectTheme);
@@ -523,122 +783,8 @@ function init(): void {
   } else {
     document.querySelectorAll('.words').forEach(revealWordsEl);
   }
-
-  // Per-canvas progress memoization to avoid redundant repaints once stitched
-  const canvasProgCache = new Map<HTMLCanvasElement, number>();
-  const paintIfChanged = (
-    canvas: HTMLCanvasElement,
-    progress: number,
-    drawFn: (p: number) => void
-  ) => {
-    const quant = Math.round(Math.max(0, Math.min(1, progress)) * 40) / 40;
-    const prev = canvasProgCache.get(canvas);
-    if (prev === quant || (prev === 1 && quant >= 1)) return;
-    canvasProgCache.set(canvas, quant);
-    drawFn(quant);
-  };
-
-  const lastActProg: Record<string, number> = {};
-
-  const computeActProgress = (el: HTMLElement): number => {
-    if (reducedMotion) return 1;
-    const rect = el.getBoundingClientRect();
-    const vh = window.innerHeight;
-    const totalTravel = Math.max(vh * 0.65, rect.height - vh * 0.45);
-    const raw = (vh * 0.85 - rect.top) / totalTravel;
-    return Math.max(0, Math.min(1, raw));
-  };
-
-  const updateScrollActs = () => {
-    const acts = document.querySelectorAll<HTMLElement>('.act[data-act]');
-    acts.forEach((act) => {
-      const name = act.dataset.act!;
-      const p = computeActProgress(act);
-      const quant = Math.round(p * 120) / 120;
-      if (lastActProg[name] === quant) return;
-      lastActProg[name] = quant;
-
-      switch (name) {
-        case 'moment1':
-          if (sewnJobs.moment1) renderNeedleProgress(sewnJobs.moment1, p);
-          if (sewnJobs.patch1) renderNeedleProgress(sewnJobs.patch1, Math.min(1, p * 1.15));
-          paintIfChanged(beachCanvas, Math.max(0.2, p * 1.25), (v) =>
-            drawBeachPatch(beachCanvas, v)
-          );
-          break;
-
-        case 'moment2':
-          if (sewnJobs.moment2) renderNeedleProgress(sewnJobs.moment2, p);
-          if (sewnJobs.patch2) renderNeedleProgress(sewnJobs.patch2, Math.min(1, p * 1.15));
-          paintIfChanged(heartCanvas, Math.max(0.2, p * 1.25), (v) =>
-            drawHeartPatch(heartCanvas, v)
-          );
-          break;
-
-        case 'quilt':
-          if (sewnJobs.quilt) renderNeedleProgress(sewnJobs.quilt, p);
-          quiltEntries.forEach(({ canvas, item }, idx) => {
-            const tileP = reducedMotion
-              ? 1
-              : Math.max(0.2, Math.min(1, (p * 1.4 - idx * 0.045) * 1.8));
-            paintIfChanged(canvas, tileP, (v) => drawQuiltSquare(canvas, item, v));
-          });
-          break;
-
-        case 'people':
-          if (sewnJobs.people) renderNeedleProgress(sewnJobs.people, p);
-          peopleEntries.forEach(({ canvas, person }, idx) => {
-            const personP = reducedMotion
-              ? 1
-              : Math.max(0.2, Math.min(1, (p * 1.45 - idx * 0.04) * 1.9));
-            paintIfChanged(canvas, personP, (v) => drawPersonSprite(canvas, person, v));
-          });
-          break;
-
-        case 'world':
-          paintIfChanged(treeCanvas, Math.max(0.2, p * 1.4), (v) =>
-            drawWorldTree(treeCanvas, v)
-          );
-          break;
-
-        case 'finale':
-          if (sewnJobs.finale) renderNeedleProgress(sewnJobs.finale, p);
-          paintIfChanged(cabinCanvas, Math.max(0.2, p * 1.35), (v) =>
-            drawCabin(cabinCanvas, v)
-          );
-          paintIfChanged(snowmanCanvas, Math.max(0.2, p * 1.35), (v) =>
-            drawSnowman(snowmanCanvas, v)
-          );
-          paintIfChanged(twentyFiveCanvas, Math.max(0.2, p * 1.35), (v) =>
-            drawTwentyFive(twentyFiveCanvas, v)
-          );
-          break;
-      }
-    });
-  };
-
-  let ticking = false;
-  const onScroll = () => {
-    if (!ticking) {
-      ticking = true;
-      requestAnimationFrame(() => {
-        updateScrollActs();
-        ticking = false;
-      });
-    }
-  };
-
-  window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', () => {
-    Object.keys(lastActProg).forEach((k) => delete lastActProg[k]);
-    updateScrollActs();
-  });
-
-  // Initial draw
-  updateScrollActs();
 }
 
-// Guard auto-init during Vitest unit test imports when DOM skeleton isn't mounted
 if (document.getElementById('hero-title')) {
   init();
 }

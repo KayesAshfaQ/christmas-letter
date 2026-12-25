@@ -129,4 +129,9 @@ describe('Knit color helpers', () => {
     expect(shade('#000000', -50)).toBe('rgb(0, 0, 0)');
     expect(shade('#ffffff', 50)).toBe('rgb(255, 255, 255)');
   });
+
+  it('parses rgb(...) strings safely in shade() without producing NaN', () => {
+    expect(shade('rgb(200, 100, 50)', -18)).toBe('rgb(182, 82, 32)');
+    expect(shade('rgb(5, 250, 100)', 20)).toBe('rgb(25, 255, 120)');
+  });
 });

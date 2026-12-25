@@ -36,18 +36,16 @@
   <body>
     <a href="#main-content" class="skip-link visually-hidden">Skip to letter</a>
 
-    <!-- Full-viewport ambient cross-stitch snow & warm dust overlays -->
+    <!-- Single full-viewport sprite-cached snow & warm dust overlay -->
     <canvas id="snow" aria-hidden="true"></canvas>
-    <canvas id="dust" aria-hidden="true"></canvas>
 
     <!-- Shared SVG gradient definition for steel sewing needles -->
     <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
       <defs>
-        <linearGradient id="steel" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#8b9aa8" />
-          <stop offset="35%" stop-color="#f2f6fa" />
-          <stop offset="65%" stop-color="#b8c6d4" />
-          <stop offset="100%" stop-color="#5d6e7d" />
+        <linearGradient id="steel" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#fffdf4" />
+          <stop offset="45%" stop-color="#d9dfe8" />
+          <stop offset="100%" stop-color="#6f7c8f" />
         </linearGradient>
       </defs>
     </svg>

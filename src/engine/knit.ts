@@ -1,7 +1,7 @@
 /**
  * Procedural Fair-Isle Knitwear & Embroidery Synthesis Engine
- * Renders V-stitch wool loops, Fair-Isle repeating bands, 3D red twisted yarn,
- * dashed gold running-stitch borders, and pixel-knit sprite illustrations.
+ * Uses cached offscreen V-stitch tiles, bake-once feathered reveal layers,
+ * blob-URL knit fabric synthesis, and incremental gold running-stitch drawing.
  */
 
 import { THEMES, type KnitTheme } from '../data/themes';
@@ -15,6 +15,8 @@ export interface KnitTextures {
   bandUrl: string;
   scrollTrackUrl: string;
   bulbUrls: string[];
+  /** Tracked blob URLs created via URL.createObjectURL so theme switches can revoke them cleanly. */
+  blobUrls: string[];
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -23,19 +25,103 @@ function clamp(v: number, min: number, max: number): number {
 
 export function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
-  const num = parseInt(clean.length === 3
-    ? clean.split('').map((c) => c + c).join('')
-    : clean, 16);
+  const num = parseInt(
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean,
+    16
+  );
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
-export function shade(hex: string, delta: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  return `rgb(${clamp(r + delta, 0, 255)}, ${clamp(g + delta, 0, 255)}, ${clamp(b + delta, 0, 255)})`;
+function parseRgb(color: string): [number, number, number] {
+  const trimmed = color.trim();
+  if (trimmed.startsWith('rgb')) {
+    const match = trimmed.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+    if (match) {
+      return [
+        clamp(Math.round(Number(match[1])), 0, 255),
+        clamp(Math.round(Number(match[2])), 0, 255),
+        clamp(Math.round(Number(match[3])), 0, 255),
+      ];
+    }
+  }
+  return hexToRgb(trimmed);
+}
+
+export function shade(color: string, delta: number): string {
+  const [r, g, b] = parseRgb(color);
+  return `rgb(${clamp(Math.round(r + delta), 0, 255)}, ${clamp(Math.round(g + delta), 0, 255)}, ${clamp(Math.round(b + delta), 0, 255)})`;
+}
+
+// ============================================================
+// CACHED SINGLE V-STITCH TILE ENGINE
+// ============================================================
+const stitchTileCache = new Map<string, HTMLCanvasElement>();
+const VARIANT_DELTAS = [-3, 0, 3];
+
+function getStitchTile(color: string, w: number, h: number, variant: number): HTMLCanvasElement {
+  const pw = Math.max(2, Math.round(w * 2));
+  const ph = Math.max(2, Math.round(h * 2));
+  const key = `${color}|${pw}|${ph}|${variant}`;
+  const cached = stitchTileCache.get(key);
+  if (cached) return cached;
+
+  const tile = document.createElement('canvas');
+  tile.width = pw;
+  tile.height = ph;
+  const tctx = tile.getContext('2d')!;
+
+  const jitter = VARIANT_DELTAS[variant];
+  const base = shade(color, jitter);
+  const hi = shade(color, 20 + jitter);
+  const lo = shade(color, -26 + jitter);
+
+  const cx = pw * 0.5;
+  const topY = ph * 0.1;
+  const botY = ph * 0.94;
+  const lw = Math.max(1.5, pw * 0.34);
+
+  tctx.lineCap = 'round';
+
+  // Subtle recessed shadow underneath the stitch
+  tctx.strokeStyle = lo;
+  tctx.lineWidth = lw;
+  tctx.beginPath();
+  tctx.moveTo(pw * 0.22, topY + ph * 0.08);
+  tctx.lineTo(cx, botY + ph * 0.06);
+  tctx.lineTo(pw * 0.78, topY + ph * 0.08);
+  tctx.stroke();
+
+  // Left yarn leg (brighter lit side)
+  tctx.strokeStyle = hi;
+  tctx.lineWidth = lw * 0.92;
+  tctx.beginPath();
+  tctx.moveTo(pw * 0.22, topY);
+  tctx.lineTo(cx - pw * 0.03, botY);
+  tctx.stroke();
+
+  // Right yarn leg (core tone)
+  tctx.strokeStyle = base;
+  tctx.lineWidth = lw * 0.92;
+  tctx.beginPath();
+  tctx.moveTo(pw * 0.78, topY);
+  tctx.lineTo(cx + pw * 0.03, botY);
+  tctx.stroke();
+
+  // Guard cache growth across repeated theme switches
+  if (stitchTileCache.size > 1600) {
+    stitchTileCache.clear();
+  }
+  stitchTileCache.set(key, tile);
+  return tile;
 }
 
 /**
- * Draws a single realistic wool V-stitch cell at (x, y) with size (w, h).
+ * Draws a single wool V-stitch cell at (x, y) with size (w, h) by stamping a cached tile.
  */
 export function drawVStitch(
   ctx: CanvasRenderingContext2D,
@@ -46,47 +132,184 @@ export function drawVStitch(
   color: string,
   seed = 0
 ): void {
-  const jitter = ((Math.sin(seed * 12.9898) * 43758.5453) % 1) * 7 - 3.5;
-  const base = shade(color, jitter);
-  const hi = shade(color, 20 + jitter);
-  const lo = shade(color, -26 + jitter);
-
-  const cx = x + w * 0.5;
-  const topY = y + h * 0.1;
-  const botY = y + h * 0.94;
-  const lw = Math.max(1.15, w * 0.34);
-
-  // Subtle recessed shadow underneath the stitch
-  ctx.strokeStyle = lo;
-  ctx.lineWidth = lw;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x + w * 0.22, topY + 0.6);
-  ctx.lineTo(cx, botY + 0.6);
-  ctx.lineTo(x + w * 0.78, topY + 0.6);
-  ctx.stroke();
-
-  // Left yarn leg (brighter lit side)
-  ctx.strokeStyle = hi;
-  ctx.lineWidth = lw * 0.92;
-  ctx.beginPath();
-  ctx.moveTo(x + w * 0.22, topY);
-  ctx.lineTo(cx - w * 0.03, botY);
-  ctx.stroke();
-
-  // Right yarn leg (core tone)
-  ctx.strokeStyle = base;
-  ctx.lineWidth = lw * 0.92;
-  ctx.beginPath();
-  ctx.moveTo(x + w * 0.78, topY);
-  ctx.lineTo(cx + w * 0.03, botY);
-  ctx.stroke();
+  const variant = Math.abs(Math.floor(seed)) % 3;
+  const tile = getStitchTile(color, w, h, variant);
+  ctx.drawImage(tile, x, y, w, h);
 }
 
-/**
- * Generates a tileable knit fabric pattern canvas and returns a data URL.
- */
-function makeFabricTile(baseHex: string, cols = 6, rows = 6, cellW = 6, cellH = 5.5): string {
+// ============================================================
+// BAKE-ONCE FEATURED REVEAL CONTROLLER
+// ============================================================
+export type RevealDirection = 'ltr' | 'ttb';
+
+export class BakedReveal {
+  readonly canvas: HTMLCanvasElement;
+  readonly logicalW: number;
+  readonly logicalH: number;
+  readonly direction: RevealDirection;
+  private bakeFn: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+  private baked: HTMLCanvasElement | null = null;
+  private bakedW = 0;
+  private bakedH = 0;
+  private lastProgress = -1;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    logicalW: number,
+    logicalH: number,
+    direction: RevealDirection,
+    bakeFn: (ctx: CanvasRenderingContext2D, w: number, h: number) => void
+  ) {
+    this.canvas = canvas;
+    this.logicalW = logicalW;
+    this.logicalH = logicalH;
+    this.direction = direction;
+    this.bakeFn = bakeFn;
+    this.canvas.style.aspectRatio = `${logicalW} / ${logicalH}`;
+  }
+
+  ensureBaked(): HTMLCanvasElement {
+    if (this.baked) return this.baked;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const bw = Math.max(1, Math.round(this.logicalW * dpr));
+    const bh = Math.max(1, Math.round(this.logicalH * dpr));
+    const off = document.createElement('canvas');
+    off.width = bw;
+    off.height = bh;
+    const octx = off.getContext('2d')!;
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.bakeFn(octx, this.logicalW, this.logicalH);
+    this.baked = off;
+    this.bakedW = bw;
+    this.bakedH = bh;
+    return off;
+  }
+
+  invalidate(): void {
+    this.baked = null;
+    this.bakedW = 0;
+    this.bakedH = 0;
+    this.lastProgress = -1;
+    this.canvas.classList.remove('done');
+  }
+
+  get progress(): number {
+    return this.lastProgress;
+  }
+
+  set(rawProgress: number): void {
+    const p = clamp(rawProgress, 0, 1);
+    const snapEdge = (p <= 0.002 && this.lastProgress !== 0) || (p >= 0.998 && this.lastProgress !== 1);
+    if (!snapEdge && this.lastProgress >= 0 && Math.abs(p - this.lastProgress) < 0.002) {
+      return;
+    }
+    this.lastProgress = p <= 0.002 ? 0 : p >= 0.998 ? 1 : p;
+    this.canvas.classList.toggle('done', this.lastProgress >= 1);
+
+    if (this.lastProgress === 0) {
+      if (this.canvas.width > 0 && this.canvas.height > 0) {
+        const ctx = this.canvas.getContext('2d');
+        if (ctx) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        }
+      }
+      return;
+    }
+
+    const baked = this.ensureBaked();
+    const bw = this.bakedW;
+    const bh = this.bakedH;
+
+    if (this.canvas.width !== bw || this.canvas.height !== bh) {
+      this.canvas.width = bw;
+      this.canvas.height = bh;
+    }
+
+    const ctx = this.canvas.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, bw, bh);
+
+    // Fast path: fully stitched artwork is a single unmasked blit
+    if (this.lastProgress >= 1) {
+      ctx.drawImage(baked, 0, 0);
+      return;
+    }
+
+    if (this.direction === 'ltr') {
+      const soft = Math.max(8, bw * 0.14);
+      const edge = p * (bw + soft);
+      const drawW = Math.min(bw, Math.ceil(edge));
+      if (drawW <= 0) return;
+      ctx.drawImage(baked, 0, 0, drawW, bh, 0, 0, drawW, bh);
+      if (edge < bw + soft) {
+        const start = Math.max(0, edge - soft);
+        const end = Math.min(bw, Math.max(start + 1, edge));
+        ctx.globalCompositeOperation = 'destination-in';
+        const grad = ctx.createLinearGradient(start, 0, end, 0);
+        grad.addColorStop(0, 'rgba(0,0,0,1)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, drawW, bh);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    } else {
+      const soft = Math.max(8, bh * 0.14);
+      const edge = p * (bh + soft);
+      const drawH = Math.min(bh, Math.ceil(edge));
+      if (drawH <= 0) return;
+      ctx.drawImage(baked, 0, 0, bw, drawH, 0, 0, bw, drawH);
+      if (edge < bh + soft) {
+        const start = Math.max(0, edge - soft);
+        const end = Math.min(bh, Math.max(start + 1, edge));
+        ctx.globalCompositeOperation = 'destination-in';
+        const grad = ctx.createLinearGradient(0, start, 0, end);
+        grad.addColorStop(0, 'rgba(0,0,0,1)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, bw, drawH);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+  }
+}
+
+// ============================================================
+// BLOB-URL KNIT FABRIC & FAIR-ISLE BAND SYNTHESIS
+// ============================================================
+function canvasToUrl(c: HTMLCanvasElement, blobUrls: string[]): Promise<string> {
+  if (typeof c.toBlob === 'function' && typeof URL.createObjectURL === 'function') {
+    return new Promise((resolve) => {
+      c.toBlob((blob) => {
+        if (blob) {
+          const url = URL.createObjectURL(blob);
+          blobUrls.push(url);
+          resolve(url);
+        } else {
+          resolve(c.toDataURL('image/png'));
+        }
+      }, 'image/png');
+    });
+  }
+  return Promise.resolve(c.toDataURL('image/png'));
+}
+
+export function revokeKnitTextures(tex: KnitTextures | null): void {
+  if (!tex || typeof URL.revokeObjectURL !== 'function') return;
+  for (const url of tex.blobUrls) {
+    URL.revokeObjectURL(url);
+  }
+  tex.blobUrls.length = 0;
+}
+
+function makeFabricTileCanvas(
+  baseHex: string,
+  cols = 6,
+  rows = 6,
+  cellW = 6,
+  cellH = 5.5
+): HTMLCanvasElement {
   const dpr = 2;
   const w = Math.round(cols * cellW);
   const h = Math.round(rows * cellH);
@@ -96,7 +319,6 @@ function makeFabricTile(baseHex: string, cols = 6, rows = 6, cellW = 6, cellH = 
   const ctx = c.getContext('2d')!;
   ctx.scale(dpr, dpr);
 
-  // Warm recessed fabric backing
   ctx.fillStyle = shade(baseHex, -12);
   ctx.fillRect(0, 0, w, h);
 
@@ -113,15 +335,10 @@ function makeFabricTile(baseHex: string, cols = 6, rows = 6, cellW = 6, cellH = 
       );
     }
   }
-  return c.toDataURL('image/png');
+  return c;
 }
 
-/**
- * Generates the signature Fair-Isle repeating divider band:
- * Deep blue knit strip with cream snowflakes, pine trees, small hearts, and green palm trees.
- */
-function makeFairIsleBand(theme: KnitTheme): string {
-  // 19 rows tall x 128 cols wide at 3px/stitch -> 384 x 57 px
+function makeFairIsleBandCanvas(theme: KnitTheme): HTMLCanvasElement {
   const stitchW = 3;
   const stitchH = 3;
   const cols = 128;
@@ -140,12 +357,10 @@ function makeFairIsleBand(theme: KnitTheme): string {
   const trunk = theme.bandTrunk;
   const gold = theme.gold;
 
-  // Grid storing color codes
   const grid: string[][] = Array.from({ length: rows }, () =>
     Array.from({ length: cols }, () => bg)
   );
 
-  // Top & bottom dotted cream selvedge edging
   for (let x = 0; x < cols; x++) {
     if (x % 2 === 0) {
       grid[0][x] = cream;
@@ -208,13 +423,8 @@ function makeFairIsleBand(theme: KnitTheme): string {
     '...tttt...',
   ];
 
-  const miniV = [
-    '#...#',
-    '.#.#.',
-    '..#..',
-  ];
+  const miniV = ['#...#', '.#.#.', '..#..'];
 
-  // Repeat pattern across 128 cols: snowflake, miniV, pine, miniV, snowflake, miniV, palm, miniV (64-col cycle x 2)
   for (let cycle = 0; cycle < 2; cycle++) {
     const base = cycle * 64;
     stamp(base + 3, 4, snowflake, { '#': cream });
@@ -234,16 +444,14 @@ function makeFairIsleBand(theme: KnitTheme): string {
       drawVStitch(ctx, x * stitchW, r * stitchH, stitchW, stitchH, grid[r][x], r * 19 + x * 7);
     }
   }
-
-  return c.toDataURL('image/png');
+  return c;
 }
 
-function makeBulbSprite(hex: string): string {
+function makeBulbSpriteCanvas(hex: string): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 28;
   c.height = 36;
   const ctx = c.getContext('2d')!;
-  // Glow halo
   const grad = ctx.createRadialGradient(14, 21, 2, 14, 21, 13);
   grad.addColorStop(0, hex);
   grad.addColorStop(0.55, hex + '88');
@@ -253,52 +461,87 @@ function makeBulbSprite(hex: string): string {
   ctx.arc(14, 21, 13, 0, Math.PI * 2);
   ctx.fill();
 
-  // Socket cap
   ctx.fillStyle = '#2a3c4d';
   ctx.fillRect(10.5, 4, 7, 5);
-  // Bulb body
   ctx.fillStyle = hex;
   ctx.beginPath();
   ctx.ellipse(14, 19, 5.5, 8.5, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Specular highlight
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.beginPath();
   ctx.ellipse(12, 16, 1.8, 3.2, -0.25, 0, Math.PI * 2);
   ctx.fill();
-
-  return c.toDataURL('image/png');
+  return c;
 }
 
-export function generateKnitTextures(theme: KnitTheme = THEMES.classic): KnitTextures {
+export async function generateKnitTextures(
+  theme: KnitTheme = THEMES.classic
+): Promise<KnitTextures> {
+  const blobUrls: string[] = [];
+  const [pageUrl, creamUrl, blueUrl, redUrl, nightUrl, bandUrl, scrollTrackUrl, ...bulbUrls] =
+    await Promise.all([
+      canvasToUrl(makeFabricTileCanvas(theme.pageBg, 6, 6, 6, 5.5), blobUrls),
+      canvasToUrl(makeFabricTileCanvas('#fdf3e7', 6, 6, 6, 5.5), blobUrls),
+      canvasToUrl(makeFabricTileCanvas(theme.cardPrimary, 6, 6, 6, 5.5), blobUrls),
+      canvasToUrl(makeFabricTileCanvas(theme.cardAccent, 6, 6, 6, 5.5), blobUrls),
+      canvasToUrl(makeFabricTileCanvas(theme.nightBg, 6, 6, 6, 5.5), blobUrls),
+      canvasToUrl(makeFairIsleBandCanvas(theme), blobUrls),
+      canvasToUrl(makeFabricTileCanvas(theme.scrollTrack, 4, 4, 6, 5.5), blobUrls),
+      ...['#f4c84a', '#e84545', '#4ec47d', '#6ec5f5', '#f59842'].map((hex) =>
+        canvasToUrl(makeBulbSpriteCanvas(hex), blobUrls)
+      ),
+    ]);
+
   return {
-    pageUrl: makeFabricTile(theme.pageBg, 6, 6, 6, 5.5),
-    creamUrl: makeFabricTile('#fdf3e7', 6, 6, 6, 5.5),
-    blueUrl: makeFabricTile(theme.cardPrimary, 6, 6, 6, 5.5),
-    redUrl: makeFabricTile(theme.cardAccent, 6, 6, 6, 5.5),
-    nightUrl: makeFabricTile(theme.nightBg, 6, 6, 6, 5.5),
-    bandUrl: makeFairIsleBand(theme),
-    scrollTrackUrl: makeFabricTile(theme.scrollTrack, 4, 4, 6, 5.5),
-    bulbUrls: [
-      makeBulbSprite('#f4c84a'),
-      makeBulbSprite('#e84545'),
-      makeBulbSprite('#4ec47d'),
-      makeBulbSprite('#6ec5f5'),
-      makeBulbSprite('#f59842'),
-    ],
+    pageUrl,
+    creamUrl,
+    blueUrl,
+    redUrl,
+    nightUrl,
+    bandUrl,
+    scrollTrackUrl,
+    bulbUrls,
+    blobUrls,
   };
 }
 
 /**
- * Renders a 2D ASCII pixel matrix onto a canvas using authentic V-stitches.
- * `progress` (0..1) controls how many non-empty stitches are currently stitched in.
+ * Stamps a 2D ASCII pixel matrix onto a CanvasRenderingContext2D using cached V-stitch tiles.
+ */
+export function paintKnitSprite(
+  ctx: CanvasRenderingContext2D,
+  art: string[],
+  palette: Record<string, string>,
+  stitchSize = 5,
+  pad = 2
+): void {
+  for (let r = 0; r < art.length; r++) {
+    const row = art[r];
+    for (let c = 0; c < row.length; c++) {
+      const color = palette[row[c]];
+      if (color) {
+        drawVStitch(
+          ctx,
+          pad + c * stitchSize,
+          pad + r * stitchSize,
+          stitchSize,
+          stitchSize * 0.94,
+          color,
+          r * 37 + c * 13
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Renders a static 2D ASCII pixel matrix once onto a target canvas.
  */
 export function renderKnitSprite(
   canvas: HTMLCanvasElement,
   art: string[],
   palette: Record<string, string>,
   stitchSize = 5,
-  progress = 1,
   pad = 2
 ): void {
   const rows = art.length;
@@ -307,63 +550,37 @@ export function renderKnitSprite(
   const h = rows * stitchSize + pad * 2;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    canvas.style.aspectRatio = `${w} / ${h}`;
-  }
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.aspectRatio = `${w} / ${h}`;
 
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-
-  // Collect drawable cells
-  const cells: Array<{ r: number; c: number; color: string }> = [];
-  for (let r = 0; r < rows; r++) {
-    const row = art[r];
-    for (let c = 0; c < row.length; c++) {
-      const color = palette[row[c]];
-      if (color) cells.push({ r, c, color });
-    }
-  }
-
-  const limit = Math.ceil(cells.length * clamp(progress, 0, 1));
-  for (let i = 0; i < limit; i++) {
-    const { r, c, color } = cells[i];
-    drawVStitch(
-      ctx,
-      pad + c * stitchSize,
-      pad + r * stitchSize,
-      stitchSize,
-      stitchSize * 0.94,
-      color,
-      r * 37 + c * 13
-    );
-  }
+  paintKnitSprite(ctx, art, palette, stitchSize, pad);
 }
 
 /**
- * Draws a thick 3D twisted red yarn cord along a polyline of sampled points.
+ * Draws a thick 3D twisted yarn cord along a polyline of sampled points.
  */
 export function drawTwistedYarnPath(
   ctx: CanvasRenderingContext2D,
   points: Array<[number, number]>,
   thickness = 11,
-  baseHex = '#b41d24',
-  progress = 1
+  baseHex = '#b41d24'
 ): void {
   if (points.length < 2) return;
-  const count = Math.max(2, Math.floor(points.length * clamp(progress, 0, 1)));
 
-  // Soft shadow on cream knit fabric
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+
+  // Soft drop shadow on knit fabric
   ctx.strokeStyle = 'rgba(72, 16, 20, 0.28)';
   ctx.lineWidth = thickness + 2;
   ctx.beginPath();
   ctx.moveTo(points[0][0] + 2, points[0][1] + 4);
-  for (let i = 1; i < count; i++) ctx.lineTo(points[i][0] + 2, points[i][1] + 4);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0] + 2, points[i][1] + 4);
   ctx.stroke();
 
   // Deep crimson core rope
@@ -371,21 +588,23 @@ export function drawTwistedYarnPath(
   ctx.lineWidth = thickness;
   ctx.beginPath();
   ctx.moveTo(points[0][0], points[0][1]);
-  for (let i = 1; i < count; i++) ctx.lineTo(points[i][0], points[i][1]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
   ctx.stroke();
 
-  // Main red yarn body
+  // Main yarn body
   ctx.strokeStyle = baseHex;
   ctx.lineWidth = thickness * 0.84;
   ctx.beginPath();
   ctx.moveTo(points[0][0] - 0.6, points[0][1] - 0.8);
-  for (let i = 1; i < count; i++) ctx.lineTo(points[i][0] - 0.6, points[i][1] - 0.8);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0] - 0.6, points[i][1] - 0.8);
   ctx.stroke();
 
   // Twisted diagonal ply ridges along the rope
+  const grooveCol = shade(baseHex, -42);
+  const catchCol = shade(baseHex, 38);
   let accDist = 0;
   const step = thickness * 0.44;
-  for (let i = 1; i < count; i++) {
+  for (let i = 1; i < points.length; i++) {
     const [x0, y0] = points[i - 1];
     const [x1, y1] = points[i];
     const dx = x1 - x0;
@@ -399,16 +618,14 @@ export function drawTwistedYarnPath(
       const nx = Math.cos(angle + Math.PI * 0.55) * (thickness * 0.42);
       const ny = Math.sin(angle + Math.PI * 0.55) * (thickness * 0.42);
 
-      // Dark ply groove
-      ctx.strokeStyle = shade(baseHex, -42);
+      ctx.strokeStyle = grooveCol;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(x1 - nx, y1 - ny);
       ctx.lineTo(x1 + nx, y1 + ny);
       ctx.stroke();
 
-      // Bright wool ply catchlight
-      ctx.strokeStyle = shade(baseHex, 38);
+      ctx.strokeStyle = catchCol;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(x1 - nx * 0.65 - 0.8, y1 - ny * 0.65 - 0.8);
@@ -420,96 +637,29 @@ export function drawTwistedYarnPath(
 }
 
 /**
- * Draws an animated gold running-stitch path on a `.sewn` overlay canvas
- * and returns the current stitch tip { x, y, angle } for positioning the SVG sewing needle.
+ * Draws a single dashed gold running-stitch segment (4-pass tactile embroidery).
+ * Used incrementally by ScrollStitchEngine so previously drawn stitches are never redrawn.
  */
-export function drawRunningStitchPath(
-  canvas: HTMLCanvasElement,
-  pathPoints: Array<[number, number]>,
-  progress: number,
-  color = '#e9b43a',
+export function drawSingleStitchSegment(
+  ctx: CanvasRenderingContext2D,
+  p0: [number, number],
+  p1: [number, number],
+  color = '#e3ab30',
   shadow = '#7d5310'
-): { x: number; y: number; angle: number } | null {
-  const rect = canvas.getBoundingClientRect();
-  const w = Math.max(1, Math.round(rect.width));
-  const h = Math.max(1, Math.round(rect.height));
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-  }
-
-  const ctx = canvas.getContext('2d')!;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-
-  if (pathPoints.length < 2 || progress <= 0.002) return null;
-
-  // Compute cumulative arc length
-  const cum: number[] = [0];
-  for (let i = 1; i < pathPoints.length; i++) {
-    const d = Math.hypot(
-      pathPoints[i][0] - pathPoints[i - 1][0],
-      pathPoints[i][1] - pathPoints[i - 1][1]
-    );
-    cum.push(cum[i - 1] + d);
-  }
-  const totalLen = cum[cum.length - 1];
-  const targetLen = totalLen * clamp(progress, 0, 1);
-
-  const sampleAt = (s: number): [number, number, number] => {
-    const clamped = clamp(s, 0, totalLen);
-    let idx = 1;
-    while (idx < cum.length - 1 && cum[idx] < clamped) idx++;
-    const segLen = Math.max(0.001, cum[idx] - cum[idx - 1]);
-    const t = (clamped - cum[idx - 1]) / segLen;
-    const x = pathPoints[idx - 1][0] + (pathPoints[idx][0] - pathPoints[idx - 1][0]) * t;
-    const y = pathPoints[idx - 1][1] + (pathPoints[idx][1] - pathPoints[idx - 1][1]) * t;
-    const angle = Math.atan2(
-      pathPoints[idx][1] - pathPoints[idx - 1][1],
-      pathPoints[idx][0] - pathPoints[idx - 1][0]
-    );
-    return [x, y, angle];
-  };
-
-  // Draw dashed hand stitches (9px stitch, 6px gap)
-  const dash = 9;
-  const gap = 6;
-  const stride = dash + gap;
-
+): void {
   ctx.lineCap = 'round';
-  for (let s = 0; s < targetLen; s += stride) {
-    const end = Math.min(s + dash, targetLen);
-    if (end - s < 1.5) break;
-    const [x0, y0] = sampleAt(s);
-    const [x1, y1] = sampleAt(end);
-
-    // Pinhole / shadow
-    ctx.strokeStyle = shadow;
-    ctx.lineWidth = 3.2;
+  const passes: Array<[string, number, number]> = [
+    ['rgba(18, 32, 58, 0.25)', 5.0, 1.8],
+    [shadow, 3.8, 0.4],
+    [color, 2.9, 0],
+    ['#fff1b8', 1.0, -0.7],
+  ];
+  for (const [stroke, width, dy] of passes) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
     ctx.beginPath();
-    ctx.moveTo(x0, y0 + 1);
-    ctx.lineTo(x1, y1 + 1);
-    ctx.stroke();
-
-    // Gold thread stitch
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x1, y1);
-    ctx.stroke();
-
-    // Specular sheen
-    ctx.strokeStyle = 'rgba(255,248,220,0.55)';
-    ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0 - 0.5);
-    ctx.lineTo(x1, y1 - 0.5);
+    ctx.moveTo(p0[0], p0[1] + dy);
+    ctx.lineTo(p1[0], p1[1] + dy);
     ctx.stroke();
   }
-
-  const [tx, ty, angle] = sampleAt(targetLen);
-  return { x: tx, y: ty, angle };
 }

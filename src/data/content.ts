@@ -189,7 +189,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'tl',
     description: 'A glowing five-pointed star lantern with flowing tails, hung in windows to welcome the season.',
     x: 50,
-    y: 16,
+    y: 15.5,
     colors: ['#e9b43a', '#b41d24', '#fdf3e7'],
   },
   {
@@ -199,8 +199,8 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     greeting: '¡Feliz Navidad!',
     lang: 'es',
     description: 'Seven colorful points bursting with sweets and laughter during Las Posadas gatherings.',
-    x: 35,
-    y: 29,
+    x: 33,
+    y: 28,
     colors: ['#b41d24', '#e9b43a', '#2b9c78'],
   },
   {
@@ -210,8 +210,8 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     greeting: 'শুভ বড়দিন!',
     lang: 'bn',
     description: 'Delicate hand-painted rice-paste lotus motifs drawn on doorsteps to welcome warmth and joy.',
-    x: 65,
-    y: 29,
+    x: 67,
+    y: 28,
     colors: ['#fdf3e7', '#b41d24', '#e9b43a'],
   },
   {
@@ -222,7 +222,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'ja',
     description: 'A folded paper crane symbolizing peace, longevity, and quiet wishes carried on winter air.',
     x: 31,
-    y: 40,
+    y: 41,
     colors: ['#fdf3e7', '#d94848', '#e9b43a'],
   },
   {
@@ -233,7 +233,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'am',
     description: 'Intricate latticework celebrated during Genna, shining with golden interwoven geometry.',
     x: 50,
-    y: 40,
+    y: 41,
     colors: ['#e9b43a', '#b87d1e', '#fdf3e7'],
   },
   {
@@ -244,7 +244,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'haw',
     description: 'A bright coastal blossom reminding us that Christmas also arrives with ocean breezes and palms.',
     x: 69,
-    y: 40,
+    y: 41,
     colors: ['#e24352', '#e9b43a', '#2b7a4b'],
   },
   {
@@ -255,7 +255,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'hi',
     description: 'A warm earthen oil lamp whose gentle flame celebrates light overcoming the longest winter nights.',
     x: 24,
-    y: 52,
+    y: 53,
     colors: ['#c96428', '#e9b43a', '#fdf3e7'],
   },
   {
@@ -266,7 +266,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'el',
     description: 'A decorated wooden holiday boat strung with fairy lights, honoring sailors returning safely home.',
     x: 41,
-    y: 52,
+    y: 53,
     colors: ['#fdf3e7', '#2c76b3', '#e9b43a'],
   },
   {
@@ -277,7 +277,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'zh',
     description: 'A glowing crimson silk lantern with gold tassels wishing good fortune and bright days ahead.',
     x: 59,
-    y: 52,
+    y: 53,
     colors: ['#c41e26', '#e9b43a', '#7d1218'],
   },
   {
@@ -288,7 +288,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'sv',
     description: 'A traditional golden straw Yule goat bound in crimson ribbon guarding Nordic winter festivities.',
     x: 76,
-    y: 52,
+    y: 53,
     colors: ['#e9b43a', '#b41d24', '#a8741e'],
   },
   {
@@ -299,7 +299,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'ak',
     description: 'Hand-woven strips of gold, crimson, and green celebrating community, dignity, and joyful celebration.',
     x: 21,
-    y: 65,
+    y: 65.5,
     colors: ['#e9b43a', '#2b7a4b', '#b41d24'],
   },
   {
@@ -310,7 +310,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'uk',
     description: 'A shimmering silver cobweb ornament inspired by the folk tale of a tree spun into sparkling silver.',
     x: 40,
-    y: 65,
+    y: 65.5,
     colors: ['#dcecf8', '#8fb9d9', '#fdf3e7'],
   },
   {
@@ -321,7 +321,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'he',
     description: 'A four-sided spinning top of blue and gold bringing family together around glowing menorah candles.',
     x: 60,
-    y: 65,
+    y: 65.5,
     colors: ['#2b6da8', '#e9b43a', '#fdf3e7'],
   },
   {
@@ -332,7 +332,7 @@ export const ORNAMENT_ITEMS: OrnamentItem[] = [
     lang: 'sw',
     description: 'Seven glowing candles in red, black, and green honoring unity, creativity, and shared heritage.',
     x: 79,
-    y: 65,
+    y: 65.5,
     colors: ['#b41d24', '#2b7a4b', '#e9b43a'],
   },
   {
