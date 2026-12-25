@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Merry Christmas — A Stitched Holiday Letter</title>
+    <meta
+      name="description"
+      content="An interactive Fair-Isle knitted and hand-embroidered Christmas card. Scroll to watch it being stitched across cultures and winter lights."
+    />
+    <meta name="theme-color" content="#1e5078" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Merry Christmas — A Stitched Holiday Letter" />
+    <meta
+      property="og:description"
+      content="Scroll and watch a Fair-Isle knitted Christmas letter stitch itself across twelve textile traditions and eighteen world ornaments."
+    />
+    <meta property="og:url" content="https://kayesashfaq.github.io/christmas-letter/" />
+    <meta property="og:image" content="https://kayesashfaq.github.io/christmas-letter/og-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Fair-Isle knitted wool Christmas postcard with arched blue MERRY and red twisted yarn Christmas lettering" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Merry Christmas — A Stitched Holiday Letter" />
+    <meta
+      name="twitter:description"
+      content="Scroll and watch a Fair-Isle knitted Christmas letter stitch itself across cultures and winter lights."
+    />
+    <meta name="twitter:image" content="https://kayesashfaq.github.io/christmas-letter/og-card.png" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231e5078'/%3E%3Cpath d='M16 4v24M4 16h24M8 8l16 16M24 8L8 24' stroke='%23fdf3e7' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23e9b43a'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link visually-hidden">Skip to letter</a>
+
+    <!-- Full-viewport ambient cross-stitch snow & warm dust overlays -->
+    <canvas id="snow" aria-hidden="true"></canvas>
+    <canvas id="dust" aria-hidden="true"></canvas>
+
+    <!-- Shared SVG gradient definition for steel sewing needles -->
+    <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="steel" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#8b9aa8" />
+          <stop offset="35%" stop-color="#f2f6fa" />
+          <stop offset="65%" stop-color="#b8c6d4" />
+          <stop offset="100%" stop-color="#5d6e7d" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <!-- Top Fair-Isle Knitted Band -->
+    <div class="band band-top" aria-hidden="true"></div>
+
+    <!-- HERO SECTION -->
+    <header class="hero" id="hero">
+      <div class="hero-stage">
+        <div class="hero-main">
+          <div class="hero-title-wrap">
+            <h1 class="visually-hidden">Merry Christmas</h1>
+            <canvas id="hero-title" aria-hidden="true"></canvas>
+          </div>
+
+          <div class="hero-reindeer-wrap">
+            <canvas id="hero-reindeer" aria-hidden="true"></canvas>
+            <span class="reindeer-nose-glow" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <div class="hero-vista-wrap">
+          <canvas id="hero-vista" aria-hidden="true"></canvas>
+        </div>
+
+        <p class="scroll-hint" id="scroll-hint">
+          <span>Scroll, and watch it being stitched</span>
+          <span class="scroll-chevron" aria-hidden="true">↓</span>
+        </p>
+      </div>
+    </header>
+
+    <div class="band" aria-hidden="true"></div>
+
+    <main id="main-content">
+      <!-- ACT 1: LETTER MOMENT 1 -->
+      <section class="act act-moment" data-act="moment1" style="--hold: 118svh">
+        <div class="sticky-stage">
+          <div class="moment-grid">
+            <article class="knit-card blue-card">
+              <canvas class="sewn" data-sewn="moment1" aria-hidden="true"></canvas>
+              <div class="needle-anchor" data-needle="moment1" aria-hidden="true"></div>
+
+              <span class="stitched-badge" id="card-badge">To my friends and family</span>
+              <h2 class="card-greeting" id="card-greeting">Dear friends,</h2>
+              <p class="words" id="moment1-text"></p>
+            </article>
+
+            <figure class="patch-frame">
+              <canvas class="sewn" data-sewn="patch1" aria-hidden="true"></canvas>
+              <canvas id="patch-beach" aria-label="Knitted sunset beach with two palm trees wrapped in Christmas lights"></canvas>
+              <figcaption class="visually-hidden">
+                Knitted California sunset beach patch with two glowing palm trees.
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT 2: LETTER MOMENT 2 (REVERSED) -->
+      <section class="act act-moment flip" data-act="moment2" style="--hold: 118svh">
+        <div class="sticky-stage">
+          <div class="moment-grid">
+            <figure class="patch-frame">
+              <canvas class="sewn" data-sewn="patch2" aria-hidden="true"></canvas>
+              <canvas id="patch-heart" aria-label="Knitted crimson heart patch with Fair-Isle border"></canvas>
+              <figcaption class="visually-hidden">
+                Knitted crimson heart patch surrounded by Nordic snowflake stitches.
+              </figcaption>
+            </figure>
+
+            <article class="knit-card blue-card">
+              <canvas class="sewn" data-sewn="moment2" aria-hidden="true"></canvas>
+              <div class="needle-anchor" data-needle="moment2" aria-hidden="true"></div>
+
+              <h2 class="visually-hidden">Holding the other end</h2>
+              <p class="words" id="moment2-text"></p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <div class="band" aria-hidden="true"></div>
+
+      <!-- ACT 3: CULTURAL QUILT -->
+      <section class="act act-quilt" data-act="quilt" style="--hold: 125svh">
+        <div class="sticky-stage">
+          <div class="section-intro">
+            <h2>Every culture has its own thread</h2>
+            <p class="section-sub">Select a swatch to inspect its stitch tradition.</p>
+          </div>
+
+          <div class="quilt-layout">
+            <div class="quilt-board">
+              <canvas class="sewn" data-sewn="quilt" aria-hidden="true"></canvas>
+              <div class="needle-anchor" data-needle="quilt" aria-hidden="true"></div>
+              <div class="quilt-grid" id="quilt-grid" role="group" aria-label="Twelve traditional textile quilt squares"></div>
+            </div>
+
+            <aside class="knit-card red-card quilt-label" id="label" aria-live="polite" aria-atomic="true">
+              <span class="label-origin" id="label-origin">Bengal</span>
+              <h3 class="label-title" id="label-title">Nakshi kantha</h3>
+              <p class="label-desc" id="label-desc"></p>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT 4: PEOPLE HOLDING HANDS -->
+      <section class="act act-people" data-act="people" style="--hold: 115svh">
+        <div class="sticky-stage">
+          <div class="section-intro">
+            <h2>And one thread ties us all together</h2>
+          </div>
+
+          <div class="people-stage">
+            <canvas class="sewn" data-sewn="people" aria-hidden="true"></canvas>
+            <div class="needle-anchor" data-needle="people" aria-hidden="true"></div>
+            <ul class="people-grid" id="people-grid" role="list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <div class="band" aria-hidden="true"></div>
+
+      <!-- ACT 5: NIGHT AURORA & WORLD CHRISTMAS TREE -->
+      <section class="night act act-world" data-act="world" style="--hold: 115svh">
+        <!-- Twinkling string lights strung across top of the night sky -->
+        <div class="string-lights" id="string-lights" aria-hidden="true"></div>
+
+        <!-- Sticky night aurora atmosphere -->
+        <div class="aurora-backdrop" aria-hidden="true">
+          <div class="aurora-ribbon ribbon-a"></div>
+          <div class="aurora-ribbon ribbon-b"></div>
+          <div class="moon-wrap">
+            <canvas id="night-moon"></canvas>
+          </div>
+          <div class="sleigh-track">
+            <canvas id="night-sleigh"></canvas>
+          </div>
+        </div>
+
+        <div class="sticky-stage world-stage">
+          <div class="world-grid">
+            <div class="world-copy">
+              <h2 class="night-heading">A tree decorated by the whole world</h2>
+              <p class="night-sub">Tap any stitched ornament to read its seasonal wish.</p>
+
+              <article class="knit-card cream-card ornament-say" id="say" aria-live="polite" aria-atomic="true">
+                <span class="say-culture" id="say-culture">Philippines</span>
+                <p class="say-greeting" id="say-greeting" lang="tl">Maligayang Pasko!</p>
+                <h3 class="say-name" id="say-name">Parol</h3>
+                <p class="say-desc" id="say-desc"></p>
+              </article>
+            </div>
+
+            <div class="tree-wrap" id="tree">
+              <canvas id="world-tree" aria-label="Knitted Christmas tree with eighteen cultural ornaments"></canvas>
+              <div class="ornament-layer" id="ornament-layer" role="group" aria-label="Cultural ornaments on the Christmas tree"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="band" aria-hidden="true"></div>
+
+      <!-- ACT 6: FINALE -->
+      <section class="act act-finale" data-act="finale" style="--hold: 115svh">
+        <div class="sticky-stage finale-stage">
+          <h2 class="finale-heading" id="finale-heading">May your lights stay on all year long</h2>
+
+          <div class="finale-scene">
+            <div class="cabin-wrap" aria-hidden="true">
+              <div class="smoke-stack">
+                <span class="puff p1"></span>
+                <span class="puff p2"></span>
+                <span class="puff p3"></span>
+              </div>
+              <canvas id="finale-cabin"></canvas>
+            </div>
+
+            <article class="knit-card blue-card finale-card">
+              <canvas class="sewn" data-sewn="finale" aria-hidden="true"></canvas>
+              <div class="needle-anchor" data-needle="finale" aria-hidden="true"></div>
+
+              <div class="finale-card-inner">
+                <div class="finale-signature">
+                  <p class="signoff" id="finale-signoff">With love,</p>
+                  <p class="sender" id="finale-sender">AshfaQ</p>
+                </div>
+
+                <div class="finale-divider" aria-hidden="true"></div>
+
+                <div class="finale-date">
+                  <canvas id="finale-25" aria-hidden="true"></canvas>
+                  <div class="date-meta">
+                    <span class="date-month">December</span>
+                    <canvas id="finale-gift" aria-hidden="true"></canvas>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <div class="snowman-wrap" aria-hidden="true">
+              <canvas id="finale-snowman"></canvas>
+            </div>
+          </div>
+
+          <div class="finale-actions">
+            <button type="button" class="btn-knit btn-red" id="more">
+              Let it snow
+            </button>
+            <button type="button" class="btn-knit btn-cream" id="personalize-btn">
+              Personalize &amp; share
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="band" aria-hidden="true"></div>
+
+    <footer class="site-footer">
+      <p>Procedurally knitted in HTML5 Canvas &amp; SVG · Built with zero image files</p>
+    </footer>
+
+    <!-- Native accessible <dialog> to personalize and generate a shareable link -->
+    <dialog id="personalize-dialog" class="knit-dialog" aria-labelledby="dialog-title">
+      <form method="dialog" class="dialog-form" id="personalize-form">
+        <div class="dialog-header">
+          <h2 id="dialog-title">Stitch your own letter</h2>
+          <button type="button" class="dialog-close" id="dialog-close" aria-label="Close personalization dialog">×</button>
+        </div>
+
+        <fieldset class="theme-fieldset">
+          <legend>Knitwear theme</legend>
+          <div class="theme-picker" id="theme-picker" role="group" aria-label="Select knitwear color theme"></div>
+        </fieldset>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="input-tag">Ribbon badge</label>
+            <input id="input-tag" name="tag" type="text" maxlength="48" autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="input-to">Recipient name</label>
+            <input id="input-to" name="to" type="text" maxlength="40" placeholder="e.g. Maya" autocomplete="given-name" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="input-m1">First card message</label>
+          <textarea id="input-m1" name="m1" rows="3" maxlength="320"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="input-m2">Second card message</label>
+          <textarea id="input-m2" name="m2" rows="3" maxlength="320"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="input-from">Signed by</label>
+          <input id="input-from" name="from" type="text" maxlength="40" autocomplete="name" />
+        </div>
+
+        <p class="share-status" id="share-status" aria-live="polite"></p>
+
+        <div class="dialog-actions">
+          <button type="submit" class="btn-knit btn-red">Apply changes</button>
+          <button type="button" class="btn-knit btn-cream" id="copy-link-btn">Copy share link</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
