@@ -116,7 +116,7 @@ export function startSnowEngine(
   const BASE_FLAKE_COUNT = window.innerWidth < 700 ? 22 : 34;
 
   const resize = () => {
-    W = window.innerWidth;
+    W = document.documentElement.clientWidth || window.innerWidth;
     H = window.innerHeight;
     dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     pw = Math.round(W * dpr);
@@ -401,7 +401,7 @@ export function buildPeopleThreadPath(
   rowYs.sort((a, b) => a - b);
 
   const rows = rowYs.length > 0 ? rowYs : [h * 0.27, h * 0.74];
-  const padX = Math.max(12, Math.min(20, w * 0.03));
+  const padX = Math.max(10, Math.min(20, w * 0.035));
   const pts: Array<[number, number]> = [];
   const segsPerRow = 28;
 
@@ -420,7 +420,7 @@ export function buildPeopleThreadPath(
     if (rIdx < rows.length - 1) {
       const nextY = rows[rIdx + 1];
       const curveDir = leftToRight ? 1 : -1;
-      const bulge = Math.min(9, padX * 0.7);
+      const bulge = Math.min(7, padX * 0.55);
       for (let i = 1; i <= 12; i++) {
         const t = i / 12;
         const y = yRow + (nextY - yRow) * t;
@@ -551,7 +551,7 @@ export class ScrollStitchEngine {
         const cr = route.canvas.getBoundingClientRect();
         route.w = Math.max(1, Math.round(cr.width));
         route.h = Math.max(1, Math.round(cr.height));
-        route.needleW = route.needle ? route.needle.root.clientWidth || (isMobile ? 96 : 136) : 136;
+        route.needleW = route.needle ? route.needle.root.clientWidth || (isMobile ? 76 : 136) : 136;
 
         const raw =
           route.mode === 'people'

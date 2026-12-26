@@ -153,7 +153,7 @@ function mountStringLights(bulbUrls: string[]): void {
 
   const count = 24;
   for (let i = 0; i < count; i++) {
-    const pct = ((i + 0.5) / count) * 100;
+    const pct = 3 + ((i + 0.5) / count) * 94;
     const archPhase = (pct / 25) % 1;
     const sag = 8 + Math.sin(archPhase * Math.PI) * 26;
     const bulb = document.createElement('span');

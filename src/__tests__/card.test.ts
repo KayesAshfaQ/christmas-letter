@@ -101,6 +101,18 @@ describe('Cultural datasets & RTL integrity', () => {
       expect(o.y).toBeLessThanOrEqual(80);
     }
   });
+
+  it('keeps 44x44px ornament hitboxes non-overlapping on a 320px mobile tree (285x356.25)', () => {
+    for (let i = 0; i < ORNAMENT_ITEMS.length; i++) {
+      for (let j = i + 1; j < ORNAMENT_ITEMS.length; j++) {
+        const a = ORNAMENT_ITEMS[i];
+        const b = ORNAMENT_ITEMS[j];
+        const dx = Math.abs(a.x - b.x) * 2.85;
+        const dy = Math.abs(a.y - b.y) * 3.5625;
+        expect(dx >= 44 || dy >= 44, `${a.id} overlaps ${b.id} (${dx.toFixed(1)}x${dy.toFixed(1)})`).toBe(true);
+      }
+    }
+  });
 });
 
 describe('WCAG 2.1 AA contrast across all 3 knitwear themes', () => {
